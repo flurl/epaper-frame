@@ -1,0 +1,98 @@
+<html>
+
+<head>
+    <title>e-paper frame setup</title>
+    <link rel="stylesheet" type="text/css" href="styles.css">
+</head>
+
+
+<body>
+    <h1>e-paper frame setup</h1>
+
+    <form id="config-form">
+        <label for="username">Cloud username</label>
+        <input type="text" id="username" class="conf-value" data-changed="0">
+
+        <label for="password">Cloud password</label>
+        <input type="text" id="password" class="conf-value" data-changed="0">
+
+        <label for="SSID">SSID</label>
+        <input type="text" id="SSID" class="conf-value" data-changed="0">
+
+        <label for="wifiPassword">WiFi password</label>
+        <input type="text" id="wifiPassword" class="conf-value" data-changed="0">
+
+        <button id="submitBtn">Submit</button>
+    </form>
+
+
+    <script>
+        //let HOST = 'http://10.0.0.124';
+        let HOST = '';
+        let fetchRequests = {};
+
+        function checkUpdateComplete() {
+            // check if there are any pending fetch
+            let completed = !Boolean(Object.keys(fetchRequests).length);
+            if (!completed) {
+                return false;
+            }
+
+            // all fetch are finished, so all changed attr should be zero
+            try {
+                document.querySelectorAll('.conf-value').forEach((ele) => {
+                    if (ele.getAttribute('data-changed') == '1') {
+                        throw "conf update error";
+                    }
+                });
+            } catch (error) {
+                alert('An error occured while updating the config!');
+                return false;
+            }
+
+            return true;
+        }
+
+
+        document.querySelectorAll('.conf-value').forEach((ele) => {
+            fetch(HOST + '/get_conf_val?' + new URLSearchParams({
+                conf_name: ele.id,
+            })).then(response => {
+                return response.text();
+            }).then(data => {
+                ele.value = data;
+                ele.addEventListener('change', (e) => { ele.setAttribute('data-changed', '1') });
+            }).catch(response => {
+                alert('An error occured while getting the value for ' + ele.id);
+            });
+        });
+
+
+        document.getElementById('submitBtn').addEventListener('click', (e) => {
+            e.preventDefault();
+            document.querySelectorAll('.conf-value').forEach(async (ele) => {
+                if (ele.getAttribute('data-changed') == "1") {
+                    const promise = fetch(HOST + '/set_conf_val?' + new URLSearchParams({
+                        conf_name: ele.id,
+                        conf_value: ele.value,
+                    }));
+
+                    fetchRequests[ele.id] = promise;
+
+                    const response = await promise;
+
+                    delete fetchRequests[ele.id];
+
+                    if (response.ok) {
+                        ele.setAttribute('data-changed', '0');
+                    }
+
+                    checkUpdateComplete();
+                }
+            });
+        });
+    </script>
+
+</body>
+
+</html>
