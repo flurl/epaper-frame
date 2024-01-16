@@ -94,14 +94,6 @@ uint16_t read16(File &f);
 uint32_t read32(File &f);
 
 
-/*********************
- * forward declarations
-**********************/
-int16_t getImagesCount();
-uint16_t getBatteryVolt();
-void doFirmwareUpgrade();
-String getImageByIndex(uint16_t idx);
-
 typedef uint8_t status_t;
 status_t state = STATE_INIT;
 
@@ -117,6 +109,30 @@ bool syncTriggered = false;
 bool firmwareUpgradeTriggered = false;
 
 Config cfg(constants::CONFIG_FILE);
+
+
+
+/*********************
+ * forward declarations
+**********************/
+int16_t getImagesCount();
+uint16_t getBatteryVolt();
+void doFirmwareUpgrade();
+String getImageByIndex(uint16_t idx);
+void startSync(AsyncWebServerRequest *request);
+void getState(AsyncWebServerRequest *request);
+void showNewImage();
+void printQRBlock(uint16_t x, uint16_t y, uint8_t size, uint16_t col);
+void showSetupScreen();
+bool doSync();
+void hibernate();
+void initializeSystem();
+
+
+
+/*****************************
+ * HTTP handlers
+*****************************/
 
 void serveRoot(AsyncWebServerRequest *request) {
     request->redirect("/html/setup.html");
@@ -226,15 +242,9 @@ void handleUpload(AsyncWebServerRequest *request, String filename, size_t index,
 }
 
 
-void startSync(AsyncWebServerRequest *request) {
-    syncTriggered = true;
-    request->send(200);
-}
 
 
-void getState(AsyncWebServerRequest *request) {
-    request->send(200, "text/plain", String(state));
-}
+
 
 
 void getBattery(AsyncWebServerRequest *request) {
@@ -298,188 +308,7 @@ void upgradeFirmware(AsyncWebServerRequest *request) {
 }
 
 
-void showNewImage() {
-    uint16_t imagesCount = getImagesCount();
-    long randImgNr = random(0, imagesCount);
-    nextImage = constants::IMAGES_PATH + String("/") + getImageByIndex(randImgNr);
-}
 
-
-void printQRBlock(uint16_t x, uint16_t y, uint8_t size, uint16_t col)
-// Draw a square block of size pixels. Drawing individual pixels as this is faster
-// that line segments and much faster that a filled rectangle.
-{
-    for (uint8_t i = 0; i < size; i++)
-        for (uint8_t j = 0; j < size; j++)
-            display.drawPixel(x + i, y + j, col);
-}
-
-
-void showSetupScreen() {
-    QRCode QR;
-
-    String text = "";
-    String qrData = "";
-
-    const uint8_t MSG_BUF_SIZE = 100;
-    char mesg[MSG_BUF_SIZE] = {'\0'}; // Serial input message buffer
-
-    const uint8_t QR_VERSION = 3;
-    const uint8_t QR_QUIET_ZONE = 4; // quiet zone all around
-
-    uint8_t QRData[qrcode_getBufferSize(QR_VERSION)];
-    uint8_t blockSize;
-    uint16_t qrPixelSize;
-    // uint8_t page = 0;
-
-    uint16_t qrX0 = 0;
-    uint16_t qrY0 = 0;
-
-    text += "AP SSID: ";
-    text += WiFi.softAPSSID();
-    text += "\nAP IP: ";
-    text += WiFi.softAPIP().toString();
-
-    qrData += "WIFI:T:nopass;S:\"" + WiFi.softAPSSID() + "\";;";
-
-    if (WiFi.status() == WL_CONNECTED) {
-        text += "\nSSID: ";
-        text += WiFi.SSID();
-        text += "\nIP: ";
-        text += WiFi.localIP().toString();
-    }
-
-    qrcode_initText(&QR, QRData, QR_VERSION, ECC_LOW, qrData.c_str());
-    PRINT("\n\nQR Size: ", QR.size);
-    PRINT("\nLocation: ", qrX0);
-    PRINT(",", qrY0);
-    PRINT("\nDisplay Height: ", display.height());
-
-    blockSize = (display.height() - (2 * QR_QUIET_ZONE)) / (QR.size * 2);
-    PRINT("\nBlock Size: ", blockSize);
-    qrPixelSize = blockSize * QR.size;
-    qrX0 = display.height() / 2 - qrPixelSize / 2;
-    qrY0 = display.width() / 10;
-
-    Serial.print(F("\nGenerating QRCode Image - "));
-    Serial.print(mesg);
-
-    display.setRotation(3);
-    display.setFont(&FreeMonoBold9pt7b);
-    display.setTextColor(GxEPD_BLACK);
-    int16_t tbx, tby;
-    uint16_t tbw, tbh;
-    display.getTextBounds(text.c_str(), 0, 0, &tbx, &tby, &tbw, &tbh);
-    // center the bounding box by transposition of the origin:
-    uint16_t textX0 = 0; // qrPixelSize - tbx;
-    uint16_t textY0 = ((display.height() - qrPixelSize)) - tby;
-    display.setFullWindow();
-
-    display.firstPage();
-    do {
-        display.fillScreen(GxEPD_WHITE);
-        display.setCursor(textX0, textY0);
-        display.print(text.c_str());
-
-        // page++;
-        //  Space all around
-        display.fillRect(qrX0, qrY0,
-                         qrX0 + QR.size + (2 * QR_QUIET_ZONE), qrY0 + QR.size + (2 * QR_QUIET_ZONE),
-                         GxEPD_WHITE);
-
-        // For each vertical module
-        for (uint8_t y = 0; y < QR.size; y++) {
-            // Eor each horizontal module
-            for (uint8_t x = 0; x < QR.size; x++) {
-                if (qrcode_getModule(&QR, x, y))
-                    printQRBlock(qrX0 + (x * blockSize) + QR_QUIET_ZONE,
-                                 qrY0 + (y * blockSize) + QR_QUIET_ZONE,
-                                 blockSize,
-                                 (qrcode_getModule(&QR, x, y)) ? GxEPD_BLACK : GxEPD_WHITE);
-            }
-        }
-    } while (display.nextPage());
-}
-
-
-bool doSync() {
-    Synchronizer synchronizer(cfg.username, cfg.password, constants::UPDATES_URL, constants::SYNC_FILE, constants::TMP_FILE);
-    if (synchronizer.downloadUpdatesFile()) {
-        synchronizer.syncFiles();
-        Serial.println("Sync finished");
-    } else {
-        Serial.println("Error while getting updates file");
-        return false;
-    }
-    return true;
-}
-
-
-void hibernate() {
-    digitalWrite(PIN_PERIPHERALS_POWER, LOW);
-    if (state & STATE_LOW_BATTERY) {
-        Serial.println("Battery critically low, hibernating...");
-        // switch off everything that might consume power
-        esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_SLOW_MEM, ESP_PD_OPTION_OFF);
-        esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_FAST_MEM, ESP_PD_OPTION_OFF);
-        esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_PERIPH, ESP_PD_OPTION_OFF);
-        esp_sleep_pd_config(ESP_PD_DOMAIN_XTAL, ESP_PD_OPTION_OFF);
-        esp_sleep_pd_config(ESP_PD_DOMAIN_VDDSDIO, ESP_PD_OPTION_OFF);
-        // esp_sleep_pd_config(ESP_PD_DOMAIN_CPU, ESP_PD_OPTION_OFF);
-
-        // disable all wakeup sources
-        esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
-    } else {
-        Serial.print("Entering deep sleep for ");
-        Serial.print(DEEP_SLEEP_SECS * 1000000ULL);
-        Serial.println("s");
-        esp_sleep_enable_timer_wakeup(DEEP_SLEEP_SECS * 1000000ULL);
-    }
-    esp_deep_sleep_start();
-}
-
-
-void initializeSystem() {
-
-    Serial.println("Booting e-paper frame:");
-    Serial.println("Board: " FIRMWARE_BOARD);
-    Serial.println("Architecture: " FIRMWARE_ARCH);
-    Serial.print("Version: ");
-    Serial.println(FIRMWARE_VERSION);
-
-    Serial.println("Initializing SD card…");
-    if (!SD.begin(SD_CS)) {
-        state |= STATE_SD_ERROR;
-        Serial.println("SD initialization failed! Halting system.");
-        while (true) {
-        }
-    }
-
-    Serial.println("Checking filesystem…");
-
-    if (!SD.exists(constants::IMAGES_PATH)) {
-        Serial.println("Creating images directory…");
-        if (!SD.mkdir(constants::IMAGES_PATH)) {
-            Serial.println("Creating images directory failed! Halting system.");
-            while (true) {
-            }
-        }
-    }
-
-    if (!SD.exists(constants::SYSTEM_PATH)) {
-        Serial.println("sys directory not found! Halting system.");
-        while (true) {
-        }
-    }
-
-    if (!SD.exists(constants::CONFIG_FILE)) {
-        Serial.println("Creating default config and enabling setup mode…");
-        File cfgFile = SD.open(constants::CONFIG_FILE, FILE_WRITE);
-        cfgFile.close();
-        cfg.save();
-        state |= STATE_SETUP;
-    }
-}
 
 
 void setup() {
@@ -696,6 +525,202 @@ String getImageByIndex(uint16_t idx) {
     } // Serial.print("failed to open root directory");
     return "";
 }
+
+
+void startSync(AsyncWebServerRequest *request) {
+    syncTriggered = true;
+    request->send(200);
+}
+
+
+void getState(AsyncWebServerRequest *request) {
+    request->send(200, "text/plain", String(state));
+}
+
+
+void showNewImage() {
+    uint16_t imagesCount = getImagesCount();
+    long randImgNr = random(0, imagesCount);
+    nextImage = constants::IMAGES_PATH + String("/") + getImageByIndex(randImgNr);
+}
+
+
+void printQRBlock(uint16_t x, uint16_t y, uint8_t size, uint16_t col)
+// Draw a square block of size pixels. Drawing individual pixels as this is faster
+// that line segments and much faster that a filled rectangle.
+{
+    for (uint8_t i = 0; i < size; i++)
+        for (uint8_t j = 0; j < size; j++)
+            display.drawPixel(x + i, y + j, col);
+}
+
+
+void showSetupScreen() {
+    QRCode QR;
+
+    String text = "";
+    String qrData = "";
+
+    const uint8_t MSG_BUF_SIZE = 100;
+    char mesg[MSG_BUF_SIZE] = {'\0'}; // Serial input message buffer
+
+    const uint8_t QR_VERSION = 3;
+    const uint8_t QR_QUIET_ZONE = 4; // quiet zone all around
+
+    uint8_t QRData[qrcode_getBufferSize(QR_VERSION)];
+    uint8_t blockSize;
+    uint16_t qrPixelSize;
+    // uint8_t page = 0;
+
+    uint16_t qrX0 = 0;
+    uint16_t qrY0 = 0;
+
+    text += "AP SSID: ";
+    text += WiFi.softAPSSID();
+    text += "\nAP IP: ";
+    text += WiFi.softAPIP().toString();
+
+    qrData += "WIFI:T:nopass;S:\"" + WiFi.softAPSSID() + "\";;";
+
+    if (WiFi.status() == WL_CONNECTED) {
+        text += "\nSSID: ";
+        text += WiFi.SSID();
+        text += "\nIP: ";
+        text += WiFi.localIP().toString();
+    }
+
+    qrcode_initText(&QR, QRData, QR_VERSION, ECC_LOW, qrData.c_str());
+    PRINT("\n\nQR Size: ", QR.size);
+    PRINT("\nLocation: ", qrX0);
+    PRINT(",", qrY0);
+    PRINT("\nDisplay Height: ", display.height());
+
+    blockSize = (display.height() - (2 * QR_QUIET_ZONE)) / (QR.size * 2);
+    PRINT("\nBlock Size: ", blockSize);
+    qrPixelSize = blockSize * QR.size;
+    qrX0 = display.height() / 2 - qrPixelSize / 2;
+    qrY0 = display.width() / 10;
+
+    Serial.print(F("\nGenerating QRCode Image - "));
+    Serial.print(mesg);
+
+    display.setRotation(3);
+    display.setFont(&FreeMonoBold9pt7b);
+    display.setTextColor(GxEPD_BLACK);
+    int16_t tbx, tby;
+    uint16_t tbw, tbh;
+    display.getTextBounds(text.c_str(), 0, 0, &tbx, &tby, &tbw, &tbh);
+    // center the bounding box by transposition of the origin:
+    uint16_t textX0 = 0; // qrPixelSize - tbx;
+    uint16_t textY0 = ((display.height() - qrPixelSize)) - tby;
+    display.setFullWindow();
+
+    display.firstPage();
+    do {
+        display.fillScreen(GxEPD_WHITE);
+        display.setCursor(textX0, textY0);
+        display.print(text.c_str());
+
+        // page++;
+        //  Space all around
+        display.fillRect(qrX0, qrY0,
+                         qrX0 + QR.size + (2 * QR_QUIET_ZONE), qrY0 + QR.size + (2 * QR_QUIET_ZONE),
+                         GxEPD_WHITE);
+
+        // For each vertical module
+        for (uint8_t y = 0; y < QR.size; y++) {
+            // Eor each horizontal module
+            for (uint8_t x = 0; x < QR.size; x++) {
+                if (qrcode_getModule(&QR, x, y))
+                    printQRBlock(qrX0 + (x * blockSize) + QR_QUIET_ZONE,
+                                 qrY0 + (y * blockSize) + QR_QUIET_ZONE,
+                                 blockSize,
+                                 (qrcode_getModule(&QR, x, y)) ? GxEPD_BLACK : GxEPD_WHITE);
+            }
+        }
+    } while (display.nextPage());
+}
+
+
+bool doSync() {
+    Synchronizer synchronizer(cfg.username, cfg.password, constants::UPDATES_URL, constants::SYNC_FILE, constants::TMP_FILE);
+    if (synchronizer.downloadUpdatesFile()) {
+        synchronizer.syncFiles();
+        Serial.println("Sync finished");
+    } else {
+        Serial.println("Error while getting updates file");
+        return false;
+    }
+    return true;
+}
+
+
+void hibernate() {
+    digitalWrite(PIN_PERIPHERALS_POWER, LOW);
+    if (state & STATE_LOW_BATTERY) {
+        Serial.println("Battery critically low, hibernating...");
+        // switch off everything that might consume power
+        esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_SLOW_MEM, ESP_PD_OPTION_OFF);
+        esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_FAST_MEM, ESP_PD_OPTION_OFF);
+        esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_PERIPH, ESP_PD_OPTION_OFF);
+        esp_sleep_pd_config(ESP_PD_DOMAIN_XTAL, ESP_PD_OPTION_OFF);
+        esp_sleep_pd_config(ESP_PD_DOMAIN_VDDSDIO, ESP_PD_OPTION_OFF);
+        // esp_sleep_pd_config(ESP_PD_DOMAIN_CPU, ESP_PD_OPTION_OFF);
+
+        // disable all wakeup sources
+        esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
+    } else {
+        Serial.print("Entering deep sleep for ");
+        Serial.print(DEEP_SLEEP_SECS * 1000000ULL);
+        Serial.println("s");
+        esp_sleep_enable_timer_wakeup(DEEP_SLEEP_SECS * 1000000ULL);
+    }
+    esp_deep_sleep_start();
+}
+
+
+void initializeSystem() {
+
+    Serial.println("Booting e-paper frame:");
+    Serial.println("Board: " FIRMWARE_BOARD);
+    Serial.println("Architecture: " FIRMWARE_ARCH);
+    Serial.print("Version: ");
+    Serial.println(FIRMWARE_VERSION);
+
+    Serial.println("Initializing SD card…");
+    if (!SD.begin(SD_CS)) {
+        state |= STATE_SD_ERROR;
+        Serial.println("SD initialization failed! Halting system.");
+        while (true) {
+        }
+    }
+
+    Serial.println("Checking filesystem…");
+
+    if (!SD.exists(constants::IMAGES_PATH)) {
+        Serial.println("Creating images directory…");
+        if (!SD.mkdir(constants::IMAGES_PATH)) {
+            Serial.println("Creating images directory failed! Halting system.");
+            while (true) {
+            }
+        }
+    }
+
+    if (!SD.exists(constants::SYSTEM_PATH)) {
+        Serial.println("sys directory not found! Halting system.");
+        while (true) {
+        }
+    }
+
+    if (!SD.exists(constants::CONFIG_FILE)) {
+        Serial.println("Creating default config and enabling setup mode…");
+        File cfgFile = SD.open(constants::CONFIG_FILE, FILE_WRITE);
+        cfgFile.close();
+        cfg.save();
+        state |= STATE_SETUP;
+    }
+}
+
 
 /****************************
  * e-paper stuff from here on
