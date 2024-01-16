@@ -50,6 +50,7 @@
 
 #include "config.h"
 #include "constants.h"
+#include "firmware.h"
 #include "helper.h"
 #include "synchronizer.h"
 
@@ -92,8 +93,14 @@ void drawBitmapFromSD_Buffered(const char *filename, int16_t x, int16_t y, bool 
 uint16_t read16(File &f);
 uint32_t read32(File &f);
 
+
+/*********************
+ * forward declarations
+**********************/
 int16_t getImagesCount();
 uint16_t getBatteryVolt();
+void doFirmwareUpgrade();
+String getImageByIndex(uint16_t idx);
 
 typedef uint8_t status_t;
 status_t state = STATE_INIT;
@@ -107,6 +114,7 @@ AsyncWebServer server(80);
 String nextImage("");
 
 bool syncTriggered = false;
+bool firmwareUpgradeTriggered = false;
 
 Config cfg(constants::CONFIG_FILE);
 
@@ -114,15 +122,18 @@ void serveRoot(AsyncWebServerRequest *request) {
     request->redirect("/html/setup.html");
 }
 
+
 void disableSetupMode(AsyncWebServerRequest *request) {
     state &= ~STATE_SETUP;
     request->send(200);
     return;
 }
 
+
 void getImagesCountHandler(AsyncWebServerRequest *request) {
     getImagesCount();
 }
+
 
 void getImages(AsyncWebServerRequest *request) {
     Serial.println("Initializing SD card...");
@@ -154,26 +165,6 @@ void getImages(AsyncWebServerRequest *request) {
     request->send(response);
 }
 
-String getImageByIndex(uint16_t idx) {
-    int16_t count = 0;
-    File root = SD.open(constants::IMAGES_PATH);
-    if (root) {
-        if (root.isDirectory()) {
-            File file = root.openNextFile();
-            while (file) {
-                if (count == idx) {
-                    return String(file.name());
-                }
-                count++;
-                file = root.openNextFile();
-            }
-            // Serial.println("no more files...");
-        } else {
-        } // Serial.print("Not a directory");
-    } else {
-    } // Serial.print("failed to open root directory");
-    return "";
-}
 
 void deleteImage(AsyncWebServerRequest *request) {
     if (request->hasParam("image_name")) {
@@ -192,6 +183,7 @@ void deleteImage(AsyncWebServerRequest *request) {
     request->send(405);
 }
 
+
 void showImage(AsyncWebServerRequest *request) {
     if (request->hasParam("image_name")) {
 
@@ -203,6 +195,7 @@ void showImage(AsyncWebServerRequest *request) {
     }
     request->send(405);
 }
+
 
 // handles uploads
 void handleUpload(AsyncWebServerRequest *request, String filename, size_t index, uint8_t *data, size_t len, bool final) {
@@ -232,19 +225,23 @@ void handleUpload(AsyncWebServerRequest *request, String filename, size_t index,
     }
 }
 
+
 void startSync(AsyncWebServerRequest *request) {
     syncTriggered = true;
     request->send(200);
 }
 
+
 void getState(AsyncWebServerRequest *request) {
     request->send(200, "text/plain", String(state));
 }
+
 
 void getBattery(AsyncWebServerRequest *request) {
     Serial.println("getBattery");
     request->send(200, "text/plain", String(getBatteryVolt()));
 }
+
 
 void getConfigValue(AsyncWebServerRequest *request) {
     if (!request->hasParam("conf_name")) {
@@ -268,6 +265,7 @@ void getConfigValue(AsyncWebServerRequest *request) {
     request->send(200, "text/plain", value);
     return;
 }
+
 
 void setConfigValue(AsyncWebServerRequest *request) {
     if (!request->hasParam("conf_name") || !request->hasParam("conf_value")) {
@@ -293,11 +291,19 @@ void setConfigValue(AsyncWebServerRequest *request) {
     return;
 }
 
+
+void upgradeFirmware(AsyncWebServerRequest *request) {
+    firmwareUpgradeTriggered = true;
+    request->send(200);
+}
+
+
 void showNewImage() {
     uint16_t imagesCount = getImagesCount();
     long randImgNr = random(0, imagesCount);
     nextImage = constants::IMAGES_PATH + String("/") + getImageByIndex(randImgNr);
 }
+
 
 void printQRBlock(uint16_t x, uint16_t y, uint8_t size, uint16_t col)
 // Draw a square block of size pixels. Drawing individual pixels as this is faster
@@ -307,6 +313,7 @@ void printQRBlock(uint16_t x, uint16_t y, uint8_t size, uint16_t col)
         for (uint8_t j = 0; j < size; j++)
             display.drawPixel(x + i, y + j, col);
 }
+
 
 void showSetupScreen() {
     QRCode QR;
@@ -394,6 +401,7 @@ void showSetupScreen() {
     } while (display.nextPage());
 }
 
+
 bool doSync() {
     Synchronizer synchronizer(cfg.username, cfg.password, constants::UPDATES_URL, constants::SYNC_FILE, constants::TMP_FILE);
     if (synchronizer.downloadUpdatesFile()) {
@@ -405,6 +413,7 @@ bool doSync() {
     }
     return true;
 }
+
 
 void hibernate() {
     digitalWrite(PIN_PERIPHERALS_POWER, LOW);
@@ -429,7 +438,14 @@ void hibernate() {
     esp_deep_sleep_start();
 }
 
+
 void initializeSystem() {
+
+    Serial.println("Booting e-paper frame:");
+    Serial.println("Board: " FIRMWARE_BOARD);
+    Serial.println("Architecture: " FIRMWARE_ARCH);
+    Serial.print("Version: ");
+    Serial.println(FIRMWARE_VERSION);
 
     Serial.println("Initializing SD card…");
     if (!SD.begin(SD_CS)) {
@@ -464,6 +480,7 @@ void initializeSystem() {
         state |= STATE_SETUP;
     }
 }
+
 
 void setup() {
     WRITE_PERI_REG(RTC_CNTL_BROWN_OUT_REG, 0); // disable brownout detector
@@ -541,6 +558,7 @@ void setup() {
             server.on("/sync", HTTP_GET, startSync);
             server.on("/get_conf_val", HTTP_GET, getConfigValue);
             server.on("/set_conf_val", HTTP_GET, setConfigValue);
+            server.on("/upgrade_firmware", HTTP_GET, upgradeFirmware);
             // run handleUpload function when any file is uploaded
             server.on(
                 "/upload_image", HTTP_POST, [](AsyncWebServerRequest *request) { request->send(200); },
@@ -578,6 +596,7 @@ void setup() {
     }
 }
 
+
 void loop(void) {
 
     if (getBatteryVolt() < BATTERY_THRESHOLD) {
@@ -598,6 +617,11 @@ void loop(void) {
         doSync();
     }
 
+    if (firmwareUpgradeTriggered) {
+        firmwareUpgradeTriggered = false;
+        doFirmwareUpgrade();
+    }
+
     // only go into sleep mode,
     // when we are not in SETUP
     if (!(state & STATE_SETUP)) {
@@ -616,6 +640,7 @@ uint16_t getBatteryVolt() {
     reading = map(reading, 0, 2450, 0, 420);
     return reading;
 }
+
 
 int16_t getImagesCount() {
     int16_t count = 0;
@@ -639,6 +664,37 @@ int16_t getImagesCount() {
     Serial.print(count);
     Serial.println(" images found");
     return count;
+}
+
+
+void doFirmwareUpgrade() {
+    String updateURL = "";
+    Firmware fw;
+    if (fw.isUpdateAvailable(constants::FW_UPDATES_URL, updateURL)) {
+        fw.upgrade(updateURL);
+    };
+}
+
+
+String getImageByIndex(uint16_t idx) {
+    int16_t count = 0;
+    File root = SD.open(constants::IMAGES_PATH);
+    if (root) {
+        if (root.isDirectory()) {
+            File file = root.openNextFile();
+            while (file) {
+                if (count == idx) {
+                    return String(file.name());
+                }
+                count++;
+                file = root.openNextFile();
+            }
+            // Serial.println("no more files...");
+        } else {
+        } // Serial.print("Not a directory");
+    } else {
+    } // Serial.print("failed to open root directory");
+    return "";
 }
 
 /****************************
