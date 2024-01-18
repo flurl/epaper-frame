@@ -540,8 +540,10 @@ void getState(AsyncWebServerRequest *request) {
 
 void showNewImage() {
     uint16_t imagesCount = getImagesCount();
-    long randImgNr = random(0, imagesCount);
-    nextImage = constants::IMAGES_PATH + String("/") + getImageByIndex(randImgNr);
+    if (imagesCount > 0) {
+        long randImgNr = random(0, imagesCount);
+        nextImage = constants::IMAGES_PATH + String("/") + getImageByIndex(randImgNr);
+    }
 }
 
 
