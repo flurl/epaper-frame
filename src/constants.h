@@ -13,11 +13,13 @@ constexpr const char* IMAGES_PATH{ "/images" };
 constexpr const char* LOW_BATTERY_IMG{ "/sys/images/bb4.bmp" };
 
 // firmware updates
-constexpr const char* FW_UPDATES_URL{ "http://10.0.0.254:8321/firmware/check?" };
+//constexpr const char* FW_UPDATES_URL{ "http://10.0.0.254:8321/firmware/check?" };
+constexpr const char* FW_UPDATES_URL{ "http://epaper.die-flomis.family/firmware/check?" };
 
 
 //  where to get the file with updates from
-constexpr const char* UPDATES_URL{ "http://10.0.0.254:8321/images/updates?" };
+//constexpr const char* UPDATES_URL{ "http://10.0.0.254:8321/images/updates?" };
+constexpr const char* UPDATES_URL{ "http://epaper.die-flomis.family/images/updates?" };
 constexpr const char* SYNC_FILE{ "/sys/latest_sync.txt" };
 constexpr const char* TMP_FILE{ "/sys/latest_sync.part" };
 
