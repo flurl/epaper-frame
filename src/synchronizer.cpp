@@ -21,9 +21,9 @@ bool Synchronizer::downloadFileInChunks(const String& URL, const String& to) {
         success = false;
         break;
       }
-      Serial.println("Chunk received");
+      //Serial.println("Chunk received");
       if (file.write((const uint8_t*)buffer, len)) {
-        Serial.println("Chunk written");
+        //Serial.println("Chunk written");
       } else {
         Serial.println("Write failed");
         success = false;
