@@ -63,3 +63,8 @@ bool Firmware::upgrade(const String& fwURL) {
         return false;
     }
 }
+
+
+String Firmware::getFirmwareString() {
+    return FIRMWARE_BOARD "_" FIRMWARE_ARCH "_" + String(FIRMWARE_VERSION);
+}

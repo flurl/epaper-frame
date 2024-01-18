@@ -577,12 +577,13 @@ void showSetupScreen() {
     uint16_t qrX0 = 0;
     uint16_t qrY0 = 0;
 
+    String updateURL = "";
+    Firmware fw;
+
     text += "AP SSID: ";
     text += WiFi.softAPSSID();
     text += "\nAP IP: ";
     text += WiFi.softAPIP().toString();
-
-    qrData += "WIFI:T:nopass;S:\"" + WiFi.softAPSSID() + "\";;";
 
     if (WiFi.status() == WL_CONNECTED) {
         text += "\nSSID: ";
@@ -591,6 +592,12 @@ void showSetupScreen() {
         text += WiFi.localIP().toString();
     }
 
+    text += "\nFirmware: " + fw.getFirmwareString();
+    if (fw.isUpdateAvailable(constants::FW_UPDATES_URL, updateURL)) {
+        text += "Update available.";
+    }
+
+    qrData += "WIFI:T:nopass;S:\"" + WiFi.softAPSSID() + "\";;";
     qrcode_initText(&QR, QRData, QR_VERSION, ECC_LOW, qrData.c_str());
     PRINT("\n\nQR Size: ", QR.size);
     PRINT("\nLocation: ", qrX0);
