@@ -22,14 +22,26 @@
         <label for="wifiPassword">WiFi password</label>
         <input type="text" id="wifiPassword" class="conf-value" data-changed="0">
 
-        <button id="submitBtn">Submit</button>
+        <button id="submit-button">Submit</button>
     </form>
+
+    <form id="upgrade-form">
+        <div id="upgrade-notification">Checking for firmware updates…</div>
+        <div id="firmware-upgrade-spinner" class="hidden"><span class="loader"></span></div>
+        <button id="firmware-upgrade-button" class="hidden">Upgrade firmware</button>
+    </form>
+
+    <div class="container">
+        <h2>Internal state</h2>
+        <p id="frame-state"></p>
+    </div>
 
 
     <script>
-        //let HOST = 'http://10.0.0.124';
-        let HOST = '';
+        let HOST = 'http://10.0.0.124';
+        //let HOST = '';
         let fetchRequests = {};
+        let frameState = 0;
 
         function checkUpdateComplete() {
             // check if there are any pending fetch
@@ -54,6 +66,61 @@
         }
 
 
+        function checkForNewFirmware() {
+            fetch(HOST + "/firmware_check")
+            .then(response => {
+                return response.text();
+            }).then(data => {
+                let url = new URL(data);
+                let pathSegments = url.pathname.split('/').filter(Boolean); // Filter to remove empty strings
+                let lastThreeParts = pathSegments.slice(-3);
+
+                let board = lastThreeParts[0];
+                let arch = lastThreeParts[1];
+                let version = lastThreeParts[2];
+                document.getElementById('upgrade-notification').innerHTML = `New Firmware available<br><strong>${board}_${arch}_${version}</strong>`;
+                document.getElementById('firmware-upgrade-button').classList.remove('hidden');
+
+            }).catch(error => {
+                // if no new firmware is available a 404 should be returned
+                document.getElementById('upgrade-notification').innerText = 'No firmware update available.';
+            });
+        }
+
+
+        function getState() {
+            fetch(HOST + "/get_state")
+            .then(response => {
+                return response.text();
+            }).then(data => {
+                frameState = parseInt(data);
+                let stateHTML = '<table>';
+                //#define STATE_OK (1 << 0)
+                stateHTML += '<tr><td>OK</td><td>' + Boolean(frameState & (1 << 0)) + '</td></tr>';
+                //#define STATE_INIT (1 << 1)
+                stateHTML += '<tr><td>INIT</td><td>' + Boolean(frameState & (1 << 1)) + '</td></tr>';
+                //#define STATE_SD_ERROR (1 << 2)
+                stateHTML += '<tr><td>SD_ERROR</td><td>' + Boolean(frameState & (1 << 2)) + '</td></tr>';
+                //#define STATE_REFRESHING_DISPLAY (1 << 3)
+                stateHTML += '<tr><td>REFRESHING_DISPLAY</td><td>' + Boolean(frameState & (1 << 3)) + '</td></tr>';
+                //#define STATE_LOW_BATTERY (1 << 4)
+                stateHTML += '<tr><td>LOW_BATTERY</td><td>' + Boolean(frameState & (1 << 4)) + '</td></tr>';
+                //#define STATE_SETUP (1 << 5)
+                stateHTML += '<tr><td>SETUP</td><td>' + Boolean(frameState & (1 << 5)) + '</td></tr>';
+                //#define STATE_WIFI_ERROR (1 << 6)
+                stateHTML += '<tr><td>WIFI_ERROR</td><td>' + Boolean(frameState & (1 << 6)) + '</td></tr>';
+                //#define STATE_FIRMWARE_UPGRADE_IN_PROGRESS (1 << 7)
+                stateHTML += '<tr><td>FIRMWARE_UPGRADE_IN_PROCESS</td><td>' + Boolean(frameState & (1 << 7)) + '</td></tr>';
+
+                stateHTML += '</table>';
+
+                document.getElementById('frame-state').innerHTML = stateHTML;
+            }).catch(error => {
+                document.getElementById('frame-state').innerHTML = `An error occured while trying to get frame state:<br><strong>${error}</strong>`;
+            })
+        }
+
+
         document.querySelectorAll('.conf-value').forEach((ele) => {
             fetch(HOST + '/get_conf_val?' + new URLSearchParams({
                 conf_name: ele.id,
@@ -68,7 +135,7 @@
         });
 
 
-        document.getElementById('submitBtn').addEventListener('click', (e) => {
+        document.getElementById('submit-button').addEventListener('click', (e) => {
             e.preventDefault();
             document.querySelectorAll('.conf-value').forEach(async (ele) => {
                 if (ele.getAttribute('data-changed') == "1") {
@@ -91,6 +158,29 @@
                 }
             });
         });
+
+        
+        checkForNewFirmware();
+
+        document.getElementById('firmware-upgrade-button').addEventListener('click', (e) => {
+            e.preventDefault();
+            fetch(HOST + "/upgrade_firmware");
+            document.getElementById('firmware-upgrade-button').classList.add('hidden');
+            document.getElementById('upgrade-notification').innerHTML = `Upgrading firmware. Please wait.`;
+            document.getElementById('firmware-upgrade-spinner').classList.remove('hidden');
+            let intervalID = setInterval(()=>{
+                if (frameState & (1<<7)) {
+
+                } else {
+                    document.getElementById('upgrade-notification').innerHTML = 'Firmware upgrade finished.'
+                    document.getElementById('firmware-upgrade-spinner').classList.add('hidden');
+                    clearInterval(intervalID);
+                }
+            }, 15000);
+        });
+
+
+        setInterval(getState, 5000);
     </script>
 
 </body>

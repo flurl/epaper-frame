@@ -68,6 +68,7 @@
 #define STATE_LOW_BATTERY (1 << 4)
 #define STATE_SETUP (1 << 5)
 #define STATE_WIFI_ERROR (1 << 6)
+#define STATE_FIRMWARE_UPGRADE_IN_PROGRESS (1 << 7)
 
 // select the display class and display driver class in the following file (new style):
 // don't forget to modify or override EPD_CS if needed
@@ -308,6 +309,17 @@ void upgradeFirmware(AsyncWebServerRequest *request) {
 }
 
 
+void checkNewFirmwareAvailable(AsyncWebServerRequest *request) {
+    String updateURL = "";
+    Firmware fw;
+    if (fw.isUpdateAvailable(constants::FW_UPDATES_URL, updateURL)) {
+        request->send(200, "text/plain", updateURL);
+    } else {
+        request->send(404);
+    }
+}
+
+
 
 
 
@@ -388,6 +400,7 @@ void setup() {
             server.on("/get_conf_val", HTTP_GET, getConfigValue);
             server.on("/set_conf_val", HTTP_GET, setConfigValue);
             server.on("/upgrade_firmware", HTTP_GET, upgradeFirmware);
+            server.on("/firmware_check", HTTP_GET, checkNewFirmwareAvailable);
             // run handleUpload function when any file is uploaded
             server.on(
                 "/upload_image", HTTP_POST, [](AsyncWebServerRequest *request) { request->send(200); },
@@ -500,7 +513,9 @@ void doFirmwareUpgrade() {
     String updateURL = "";
     Firmware fw;
     if (fw.isUpdateAvailable(constants::FW_UPDATES_URL, updateURL)) {
+        state |= STATE_FIRMWARE_UPGRADE_IN_PROGRESS;
         fw.upgrade(updateURL);
+        state &= ~STATE_FIRMWARE_UPGRADE_IN_PROGRESS;
     };
 }
 
@@ -964,11 +979,3 @@ uint32_t read32(File &f) {
     ((uint8_t *)&result)[3] = f.read(); // MSB
     return result;
 }
-
-#define STATE_OK (1 << 0)
-#define STATE_INIT (1 << 1)
-#define STATE_SD_ERROR (1 << 2)
-#define STATE_REFRESHING_DISPLAY (1 << 3)
-#define STATE_LOW_BATTERY (1 << 4)
-#define STATE_SETUP (1 << 5)
-#define STATE_WIFI_ERROR (1 << 6)
