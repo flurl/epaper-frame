@@ -320,6 +320,12 @@ void checkNewFirmwareAvailable(AsyncWebServerRequest *request) {
 }
 
 
+void getFirmwareVersion(AsyncWebServerRequest *request) {
+    Firmware fw;
+    request->send(200, "text/plain", fw.getFirmwareString());
+}
+
+
 
 
 
@@ -401,6 +407,7 @@ void setup() {
             server.on("/set_conf_val", HTTP_GET, setConfigValue);
             server.on("/upgrade_firmware", HTTP_GET, upgradeFirmware);
             server.on("/firmware_check", HTTP_GET, checkNewFirmwareAvailable);
+            server.on("/get_firmware_version", HTTP_GET, getFirmwareVersion);
             // run handleUpload function when any file is uploaded
             server.on(
                 "/upload_image", HTTP_POST, [](AsyncWebServerRequest *request) { request->send(200); },
