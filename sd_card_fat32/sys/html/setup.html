@@ -32,6 +32,11 @@
     </form>
 
     <div class="container">
+        <button id="restart-button">Restart</button>
+        <button id="restart-into-setup-button">Restart into Setup</button>
+    </div>
+
+    <div class="container">
         <h2>Current firmware</h2>
         <p id="current-firmware"></p>
         <h2>Internal state</h2>
@@ -191,7 +196,20 @@
         });
 
 
+        document.getElementById('restart-button').addEventListener('click', (e) => {
+            fetch(HOST + "/restart");
+        });
+
+
+        document.getElementById('restart-into-setup-button').addEventListener('click', (e) => {
+            fetch(HOST + "/restart?boot_into_setup=1");
+        });
+
+
         setInterval(getState, 5000);
+
+
+
     </script>
 
 </body>

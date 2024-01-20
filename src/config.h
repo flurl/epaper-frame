@@ -14,6 +14,7 @@ public:
   String password = "";
   String SSID = "";
   String wifiPassword = "";
+  uint8_t bootIntoSetup = 0;
 
   Config(const String& filename);
   void load();

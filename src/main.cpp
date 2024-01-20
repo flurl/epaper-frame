@@ -326,6 +326,20 @@ void getFirmwareVersion(AsyncWebServerRequest *request) {
 }
 
 
+void restart(AsyncWebServerRequest *request) {
+    bool bootIntoSetup = false;
+    if (request->hasParam("boot_into_setup")) {
+        bootIntoSetup = (request->getParam("boot_into_setup")->value() == "1");
+    }
+    if (bootIntoSetup) {
+        cfg.bootIntoSetup = 1;
+        cfg.save();
+    }
+    request->send(200);
+    ESP.restart();
+}
+
+
 
 
 
@@ -342,9 +356,15 @@ void setup() {
 
     cfg.load();
 
-    if (digitalRead(PIN_SETUP) == LOW || digitalRead(PIN_SETUP_2) == LOW) {
+    if (digitalRead(PIN_SETUP) == LOW 
+        || digitalRead(PIN_SETUP_2) == LOW
+        || cfg.bootIntoSetup == 1) {
         Serial.println("Entering setup state");
         state |= STATE_SETUP;
+        if (cfg.bootIntoSetup == 1) {
+            cfg.bootIntoSetup = 0;
+            cfg.save();
+        }
     }
 
     if (FORCE_SETUP) {
@@ -408,6 +428,7 @@ void setup() {
             server.on("/upgrade_firmware", HTTP_GET, upgradeFirmware);
             server.on("/firmware_check", HTTP_GET, checkNewFirmwareAvailable);
             server.on("/get_firmware_version", HTTP_GET, getFirmwareVersion);
+            server.on("/restart", HTTP_GET, restart);
             // run handleUpload function when any file is uploaded
             server.on(
                 "/upload_image", HTTP_POST, [](AsyncWebServerRequest *request) { request->send(200); },
@@ -453,7 +474,7 @@ void loop(void) {
         nextImage = constants::LOW_BATTERY_IMG;
     }
 
-    // nextImage = "/sys/test.bmp";
+    //nextImage = "/sys/images/test.bmp";
 
     if (!nextImage.equals("")) {
         drawBitmapFromSD_Buffered(nextImage.c_str(), 0, 0);
