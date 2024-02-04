@@ -403,41 +403,37 @@ void setup() {
             state |= STATE_WIFI_ERROR;
         }
 
-        if ((state & STATE_WIFI_ERROR)) {
-            Serial.println("Couldn't connect to WIFI!");
-            Serial.println("Continuing without WIFI connection.");
-        } else {
-            // Print the IP address
-            Serial.print("Connected to WiFi. IP address: ");
-            Serial.println(WiFi.localIP());
+        // Print the IP address
+        Serial.print("Connected to WiFi. IP address: ");
+        Serial.println(WiFi.localIP());
 
-            // TODO: why is this needed?
-            // delay(1000);
+        // TODO: why is this needed?
+        // delay(1000);
 
-            server.on("/", HTTP_GET, serveRoot);
-            server.on("/get_state", HTTP_GET, getState);
-            server.on("/get_battery", HTTP_GET, getBattery);
-            server.on("/disable_setup_mode", HTTP_GET, disableSetupMode);
-            server.on("/get_images", HTTP_GET, getImages);
-            server.on("/get_image_count", HTTP_GET, getImagesCountHandler);
-            server.on("/delete_image", HTTP_GET, deleteImage);
-            server.on("/show_image", HTTP_GET, showImage);
-            server.on("/sync", HTTP_GET, startSync);
-            server.on("/get_conf_val", HTTP_GET, getConfigValue);
-            server.on("/set_conf_val", HTTP_GET, setConfigValue);
-            server.on("/upgrade_firmware", HTTP_GET, upgradeFirmware);
-            server.on("/firmware_check", HTTP_GET, checkNewFirmwareAvailable);
-            server.on("/get_firmware_version", HTTP_GET, getFirmwareVersion);
-            server.on("/restart", HTTP_GET, restart);
-            // run handleUpload function when any file is uploaded
-            server.on(
-                "/upload_image", HTTP_POST, [](AsyncWebServerRequest *request) { request->send(200); },
-                handleUpload);
-            server.serveStatic("/images/", SD, constants::IMAGES_PATH);
-            server.serveStatic("/html/", SD, constants::HTML_PATH);
-            DefaultHeaders::Instance().addHeader("Access-Control-Allow-Origin", "*");
-            server.begin();
-        }
+        server.on("/", HTTP_GET, serveRoot);
+        server.on("/get_state", HTTP_GET, getState);
+        server.on("/get_battery", HTTP_GET, getBattery);
+        server.on("/disable_setup_mode", HTTP_GET, disableSetupMode);
+        server.on("/get_images", HTTP_GET, getImages);
+        server.on("/get_image_count", HTTP_GET, getImagesCountHandler);
+        server.on("/delete_image", HTTP_GET, deleteImage);
+        server.on("/show_image", HTTP_GET, showImage);
+        server.on("/sync", HTTP_GET, startSync);
+        server.on("/get_conf_val", HTTP_GET, getConfigValue);
+        server.on("/set_conf_val", HTTP_GET, setConfigValue);
+        server.on("/upgrade_firmware", HTTP_GET, upgradeFirmware);
+        server.on("/firmware_check", HTTP_GET, checkNewFirmwareAvailable);
+        server.on("/get_firmware_version", HTTP_GET, getFirmwareVersion);
+        server.on("/restart", HTTP_GET, restart);
+        // run handleUpload function when any file is uploaded
+        server.on(
+            "/upload_image", HTTP_POST, [](AsyncWebServerRequest *request) { request->send(200); },
+            handleUpload);
+        server.serveStatic("/images/", SD, constants::IMAGES_PATH);
+        server.serveStatic("/html/", SD, constants::HTML_PATH);
+        DefaultHeaders::Instance().addHeader("Access-Control-Allow-Origin", "*");
+        server.begin();
+    
     }
 
     // display.init(115200, true, 2, false); // USE THIS for Waveshare boards with "clever" reset circuit, 2ms reset pulse
