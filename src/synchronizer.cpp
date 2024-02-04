@@ -4,52 +4,12 @@
 Synchronizer::Synchronizer(String user, String password, String URL, String syncFile, String tmpFile)
   : user(user), password(password), updatesURL(URL), syncFile(syncFile), tmpFile(tmpFile) {}
 
-bool Synchronizer::downloadFileInChunks(const String& URL, const String& to) {
-  const int CHUNK_SIZE = 1024;
-  char buffer[CHUNK_SIZE];
-  bool success = true;
-  HTTPClient http;
-  http.begin(URL);
-  http.setAuthorization(user.c_str(), password.c_str());
-  int httpCode = http.GET();
-  if (httpCode == HTTP_CODE_OK) {
-    int len = http.getStreamPtr()->readBytes(buffer, sizeof(buffer));
-    while (len > 0) {
-      File file = SD.open(to, FILE_APPEND);
-      if (!file) {
-        Serial.println("Failed to open tmp file for writing");
-        success = false;
-        break;
-      }
-      //Serial.println("Chunk received");
-      if (file.write((const uint8_t*)buffer, len)) {
-        //Serial.println("Chunk written");
-      } else {
-        Serial.println("Write failed");
-        success = false;
-        break;
-      }
-      file.close();
-
-      // Read the next chunk
-      len = http.getStreamPtr()->readBytes(buffer, sizeof(buffer));
-      delay(1);
-    }
-  } else {
-    Serial.print("HTTP request to sync server failed with status ");
-    Serial.println(httpCode);
-    success = false;
-  }
-  http.end();
-
-  return success;
-}
-
 
 bool Synchronizer::downloadUpdatesFile() {
   uint32_t lastSync = 0;
   String line;
   File f = SD.open(this->syncFile);
+  Downloader dl(user, password);
   if (f) {
     // the first line is the last sync timestamp
     if (readLineFromFile(f, line)) {
@@ -67,7 +27,7 @@ bool Synchronizer::downloadUpdatesFile() {
 
   SD.remove(this->tmpFile);
 
-  if (downloadFileInChunks(this->updatesURL + "since=" + lastSync, this->tmpFile)) {
+  if (dl.downloadFileInChunks(this->updatesURL + "since=" + lastSync, this->tmpFile)) {
     // the download apparently was successfull
     SD.remove(this->syncFile);
     SD.rename(this->tmpFile, this->syncFile);
@@ -82,8 +42,9 @@ bool Synchronizer::downloadUpdatesFile() {
 
 
 bool Synchronizer::downloadImage(const String& URL, const String& filename) {
+  Downloader dl(user, password);
   Serial.println("Downloading " + URL + " to " + filename);
-  return downloadFileInChunks(URL, filename);
+  return dl.downloadFileInChunks(URL, filename);
 }
 
 

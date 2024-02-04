@@ -7,6 +7,7 @@
 
 #include "constants.h"
 #include "helper.h"
+#include "downloader.h"
 
 class Synchronizer {
 private:
@@ -14,7 +15,6 @@ private:
 
 public:
   Synchronizer(String user, String password, String URL, String syncFile, String tmpfile);
-  bool downloadFileInChunks(const String& URL, const String& to);
   bool downloadUpdatesFile();
   bool downloadImage(const String& URL, const String& filename);
   bool deleteImage(const String& filename);
