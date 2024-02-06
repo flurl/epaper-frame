@@ -10,6 +10,9 @@ bool Downloader::downloadFileInChunks(const String &URL, const String &to) {
     char buffer[CHUNK_SIZE];
     bool success = true;
     HTTPClient http;
+
+    SD.remove(to);
+
     http.begin(URL);
     http.setAuthorization(user.c_str(), password.c_str());
     int httpCode = http.GET();

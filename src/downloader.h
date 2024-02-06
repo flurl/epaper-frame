@@ -11,6 +11,7 @@ private:
     String user, password = "";
 
 public:
+    Downloader() = default;
     Downloader(String user, String password);
     bool downloadFileInChunks(const String &URL, const String &to);
 };
