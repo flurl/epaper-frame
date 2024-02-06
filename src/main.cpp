@@ -99,7 +99,7 @@ typedef uint8_t status_t;
 status_t state = STATE_INIT;
 
 // set to 1 to force always entering setup state
-const uint8_t FORCE_SETUP = 1;
+const uint8_t FORCE_SETUP = 0;
 
 // Create an instance of the web server
 AsyncWebServer server(80);
@@ -445,7 +445,7 @@ void setup() {
     }
 
     if ((state & STATE_SETUP)) {
-        // showSetupScreen();
+        showSetupScreen();
     }
 }
 
@@ -457,7 +457,7 @@ void loop(void) {
         nextImage = constants::LOW_BATTERY_IMG;
     }
 
-    // nextImage = "/sys/images/test.bmp";
+    //nextImage = "/sys/images/test.bmp";
 
     if (!nextImage.equals("")) {
         drawBitmapFromSD_Buffered(nextImage.c_str(), 0, 0);
