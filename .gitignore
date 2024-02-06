@@ -6,3 +6,4 @@
 sd_card_fat32/images/*
 sd_card_fat32/sys/latest_sync.txt
 releases/*
+tools/tmp

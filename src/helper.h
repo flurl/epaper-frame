@@ -6,5 +6,8 @@
 
 uint8_t readLineFromFile(File& file, String& buffer);
 String basename(const String& path);
+bool copyFile(const char* sourcePath, const char* destPath);
+bool copyDirectory(const char* sourcePath, const char* destPath);
+bool rmDirRecursivly(const char *path);
 
 #endif

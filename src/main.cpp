@@ -99,7 +99,7 @@ typedef uint8_t status_t;
 status_t state = STATE_INIT;
 
 // set to 1 to force always entering setup state
-const uint8_t FORCE_SETUP = 0;
+const uint8_t FORCE_SETUP = 1;
 
 // Create an instance of the web server
 AsyncWebServer server(80);
@@ -112,10 +112,9 @@ bool firmwareUpgradeTriggered = false;
 Config cfg(constants::CONFIG_FILE);
 
 
-
 /*********************
  * forward declarations
-**********************/
+ **********************/
 int16_t getImagesCount();
 uint16_t getBatteryVolt();
 void doFirmwareUpgrade();
@@ -130,10 +129,9 @@ void hibernate();
 void initializeSystem();
 
 
-
 /*****************************
  * HTTP handlers
-*****************************/
+ *****************************/
 
 void serveRoot(AsyncWebServerRequest *request) {
     request->redirect("/html/setup.html");
@@ -243,11 +241,6 @@ void handleUpload(AsyncWebServerRequest *request, String filename, size_t index,
 }
 
 
-
-
-
-
-
 void getBattery(AsyncWebServerRequest *request) {
     Serial.println("getBattery");
     request->send(200, "text/plain", String(getBatteryVolt()));
@@ -340,9 +333,6 @@ void restart(AsyncWebServerRequest *request) {
 }
 
 
-
-
-
 void setup() {
     WRITE_PERI_REG(RTC_CNTL_BROWN_OUT_REG, 0); // disable brownout detector
     pinMode(PIN_SENSE_V, INPUT);
@@ -356,9 +346,7 @@ void setup() {
 
     cfg.load();
 
-    if (digitalRead(PIN_SETUP) == LOW 
-        || digitalRead(PIN_SETUP_2) == LOW
-        || cfg.bootIntoSetup == 1) {
+    if (digitalRead(PIN_SETUP) == LOW || digitalRead(PIN_SETUP_2) == LOW || cfg.bootIntoSetup == 1) {
         Serial.println("Entering setup state");
         state |= STATE_SETUP;
         if (cfg.bootIntoSetup == 1) {
@@ -433,7 +421,6 @@ void setup() {
         server.serveStatic("/html/", SD, constants::HTML_PATH);
         DefaultHeaders::Instance().addHeader("Access-Control-Allow-Origin", "*");
         server.begin();
-    
     }
 
     // display.init(115200, true, 2, false); // USE THIS for Waveshare boards with "clever" reset circuit, 2ms reset pulse
@@ -458,7 +445,7 @@ void setup() {
     }
 
     if ((state & STATE_SETUP)) {
-        showSetupScreen();
+        // showSetupScreen();
     }
 }
 
@@ -470,7 +457,7 @@ void loop(void) {
         nextImage = constants::LOW_BATTERY_IMG;
     }
 
-    //nextImage = "/sys/images/test.bmp";
+    // nextImage = "/sys/images/test.bmp";
 
     if (!nextImage.equals("")) {
         drawBitmapFromSD_Buffered(nextImage.c_str(), 0, 0);
@@ -743,8 +730,22 @@ void initializeSystem() {
         }
     }
 
-    Serial.println("Checking filesystem…");
+    Serial.println("Checking if firmware update file available...");
+    if (SD.exists(constants::FW_UPDATES_FILE)) {
+        Serial.println("Firmware file found. Starting upgrade...");
+        Firmware fw;
+        if (fw.upgradeFirmwareFromFile(constants::FW_UPDATES_FILE)) {
+            Serial.println("Upgrade successful. Deleting firmware update file and restarting system.");
+            SD.remove(constants::FW_UPDATES_FILE);
+            ESP.restart();
+        } else {
+            Serial.println("Firmware upgrade failed! Halting system.");
+            while (true) {
+            }
+        }
+    }
 
+    Serial.println("Checking filesystem…");
     if (!SD.exists(constants::IMAGES_PATH)) {
         Serial.println("Creating images directory…");
         if (!SD.mkdir(constants::IMAGES_PATH)) {
