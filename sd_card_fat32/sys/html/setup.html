@@ -26,7 +26,7 @@
     </form>
 
     <form id="upgrade-form">
-        <div id="upgrade-notification">Checking for firmware updates…</div>
+        <div id="upgrade-notification">Checking for firmware updates...</div>
         <div id="firmware-upgrade-spinner" class="hidden"><span class="loader"></span></div>
         <button id="firmware-upgrade-button" class="hidden">Upgrade firmware</button>
     </form>
@@ -45,8 +45,8 @@
 
 
     <script>
-        let HOST = 'http://10.0.0.124';
-        //let HOST = '';
+        //let HOST = 'http://10.0.0.124';
+        let HOST = '';
         let fetchRequests = {};
         let frameState = 0;
 
@@ -188,7 +188,7 @@
                 if (frameState & (1<<7)) {
 
                 } else {
-                    document.getElementById('upgrade-notification').innerHTML = 'Firmware upgrade finished.'
+                    document.getElementById('upgrade-notification').innerHTML = 'New firmware downloaded. You have to restart the device to apply the upgrade.';
                     document.getElementById('firmware-upgrade-spinner').classList.add('hidden');
                     clearInterval(intervalID);
                 }
