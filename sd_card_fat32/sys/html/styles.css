@@ -26,6 +26,10 @@ form input {
     border-radius: 5px;
 }
 
+form input:invalid {
+    background-color: #f00;
+}
+
 form input[type="button"] {
     margin-top: 20px;
     background-color: #4caf50;
@@ -35,6 +39,11 @@ form input[type="button"] {
 
 form input[type="button"]:hover {
     background-color: #45a049;
+}
+
+form .input-help {
+    font-size: 0.6em;
+    color: #666;
 }
 
 .hidden {

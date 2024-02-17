@@ -59,7 +59,6 @@
 #define PIN_SETUP 27
 #define PIN_SETUP_2 13
 #define PIN_PERIPHERALS_POWER 14
-#define DEEP_SLEEP_SECS 3600 // how long to sleep in secs
 
 #define STATE_OK (1 << 0)
 #define STATE_INIT (1 << 1)
@@ -108,6 +107,8 @@ String nextImage("");
 
 bool syncTriggered = false;
 bool firmwareUpgradeTriggered = false;
+RTC_DATA_ATTR unsigned int bootCounter = 0;
+
 
 Config cfg(constants::CONFIG_FILE);
 
@@ -127,6 +128,7 @@ void showSetupScreen();
 bool doSync();
 void hibernate();
 void initializeSystem();
+void enableWifi();
 
 
 /*****************************
@@ -262,6 +264,10 @@ void getConfigValue(AsyncWebServerRequest *request) {
         value = cfg.SSID;
     } else if (confName == "wifiPassword") {
         value = cfg.wifiPassword;
+    } else if (confName == "autoSyncInterval") {
+        value = cfg.autoSyncInterval;
+    } else if (confName == "sleepSeconds") {
+        value = cfg.sleepSeconds;
     } else {
         request->send(405);
         return;
@@ -286,6 +292,10 @@ void setConfigValue(AsyncWebServerRequest *request) {
         cfg.SSID = value;
     } else if (confName == "wifiPassword") {
         cfg.wifiPassword = value;
+    } else if (confName == "autoSyncInterval") {
+        cfg.autoSyncInterval = String(value).toInt();
+    } else if (confName == "sleepSeconds") {
+        cfg.sleepSeconds = String(value).toInt();
     } else {
         request->send(405);
         return;
@@ -360,67 +370,7 @@ void setup() {
     }
 
     if ((state & STATE_SETUP)) {
-
-        char ssid[15];
-        uint64_t chipid = ESP.getEfuseMac(); // The chip ID is essentially its MAC address (length: 6 bytes).
-        uint16_t chip = (uint16_t)(chipid >> 32);
-        snprintf(ssid, 15, "ESP32-%04X", chip);
-
-        WiFi.mode(WIFI_AP_STA);
-        Serial.print("Creating AP ");
-        Serial.println(ssid);
-        WiFi.softAP(ssid);
-        Serial.print("AP Created with IP ");
-        Serial.println(WiFi.softAPIP());
-
-        if (strcmp(cfg.SSID.c_str(), "") != 0) {
-            // Connect to Wi-Fi
-            uint8_t retryCounter = 0;
-            WiFi.begin(cfg.SSID, cfg.wifiPassword);
-            while (WiFi.status() != WL_CONNECTED) {
-                delay(1000);
-                yield();
-                Serial.println("Connecting to WiFi...");
-                if (++retryCounter >= 3) {
-                    state |= STATE_WIFI_ERROR;
-                    break;
-                }
-            }
-        } else {
-            Serial.println("No WiFi configured.");
-            state |= STATE_WIFI_ERROR;
-        }
-
-        // Print the IP address
-        Serial.print("Connected to WiFi. IP address: ");
-        Serial.println(WiFi.localIP());
-
-        // TODO: why is this needed?
-        // delay(1000);
-
-        server.on("/", HTTP_GET, serveRoot);
-        server.on("/get_state", HTTP_GET, getState);
-        server.on("/get_battery", HTTP_GET, getBattery);
-        server.on("/disable_setup_mode", HTTP_GET, disableSetupMode);
-        server.on("/get_images", HTTP_GET, getImages);
-        server.on("/get_image_count", HTTP_GET, getImagesCountHandler);
-        server.on("/delete_image", HTTP_GET, deleteImage);
-        server.on("/show_image", HTTP_GET, showImage);
-        server.on("/sync", HTTP_GET, startSync);
-        server.on("/get_conf_val", HTTP_GET, getConfigValue);
-        server.on("/set_conf_val", HTTP_GET, setConfigValue);
-        server.on("/upgrade_firmware", HTTP_GET, upgradeFirmware);
-        server.on("/firmware_check", HTTP_GET, checkNewFirmwareAvailable);
-        server.on("/get_firmware_version", HTTP_GET, getFirmwareVersion);
-        server.on("/restart", HTTP_GET, restart);
-        // run handleUpload function when any file is uploaded
-        server.on(
-            "/upload_image", HTTP_POST, [](AsyncWebServerRequest *request) { request->send(200); },
-            handleUpload);
-        server.serveStatic("/images/", SD, constants::IMAGES_PATH);
-        server.serveStatic("/html/", SD, constants::HTML_PATH);
-        DefaultHeaders::Instance().addHeader("Access-Control-Allow-Origin", "*");
-        server.begin();
+        enableWifi();
     }
 
     // display.init(115200, true, 2, false); // USE THIS for Waveshare boards with "clever" reset circuit, 2ms reset pulse
@@ -428,6 +378,14 @@ void setup() {
 
     delay(1000);
     Serial.println("Startup finished");
+
+    bootCounter++;
+    Serial.printf("Boot counter: %d\n", bootCounter);
+    if (cfg.autoSyncInterval && bootCounter >= cfg.autoSyncInterval) {
+        enableWifi();
+        doSync();
+        bootCounter = 0;
+    }
 
     if (state == STATE_INIT) {
         // if no error occured, set state to OK
@@ -706,9 +664,9 @@ void hibernate() {
         esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
     } else {
         Serial.print("Entering deep sleep for ");
-        Serial.print(DEEP_SLEEP_SECS * 1000000ULL);
+        Serial.print(cfg.sleepSeconds * 1000000ULL);
         Serial.println("s");
-        esp_sleep_enable_timer_wakeup(DEEP_SLEEP_SECS * 1000000ULL);
+        esp_sleep_enable_timer_wakeup(cfg.sleepSeconds * 1000000ULL);
     }
     esp_deep_sleep_start();
 }
@@ -768,6 +726,70 @@ void initializeSystem() {
         cfg.save();
         state |= STATE_SETUP;
     }
+}
+
+
+void enableWifi() {
+    char ssid[15];
+    uint64_t chipid = ESP.getEfuseMac(); // The chip ID is essentially its MAC address (length: 6 bytes).
+    uint16_t chip = (uint16_t)(chipid >> 32);
+    snprintf(ssid, 15, "ESP32-%04X", chip);
+
+    WiFi.mode(WIFI_AP_STA);
+    Serial.print("Creating AP ");
+    Serial.println(ssid);
+    WiFi.softAP(ssid);
+    Serial.print("AP Created with IP ");
+    Serial.println(WiFi.softAPIP());
+
+    if (strcmp(cfg.SSID.c_str(), "") != 0) {
+        // Connect to Wi-Fi
+        uint8_t retryCounter = 0;
+        WiFi.begin(cfg.SSID, cfg.wifiPassword);
+        while (WiFi.status() != WL_CONNECTED) {
+            delay(1000);
+            yield();
+            Serial.println("Connecting to WiFi...");
+            if (++retryCounter >= 3) {
+                state |= STATE_WIFI_ERROR;
+                break;
+            }
+        }
+    } else {
+        Serial.println("No WiFi configured.");
+        state |= STATE_WIFI_ERROR;
+    }
+
+    // Print the IP address
+    Serial.print("Connected to WiFi. IP address: ");
+    Serial.println(WiFi.localIP());
+
+    // TODO: why is this needed?
+    // delay(1000);
+
+    server.on("/", HTTP_GET, serveRoot);
+    server.on("/get_state", HTTP_GET, getState);
+    server.on("/get_battery", HTTP_GET, getBattery);
+    server.on("/disable_setup_mode", HTTP_GET, disableSetupMode);
+    server.on("/get_images", HTTP_GET, getImages);
+    server.on("/get_image_count", HTTP_GET, getImagesCountHandler);
+    server.on("/delete_image", HTTP_GET, deleteImage);
+    server.on("/show_image", HTTP_GET, showImage);
+    server.on("/sync", HTTP_GET, startSync);
+    server.on("/get_conf_val", HTTP_GET, getConfigValue);
+    server.on("/set_conf_val", HTTP_GET, setConfigValue);
+    server.on("/upgrade_firmware", HTTP_GET, upgradeFirmware);
+    server.on("/firmware_check", HTTP_GET, checkNewFirmwareAvailable);
+    server.on("/get_firmware_version", HTTP_GET, getFirmwareVersion);
+    server.on("/restart", HTTP_GET, restart);
+    // run handleUpload function when any file is uploaded
+    server.on(
+        "/upload_image", HTTP_POST, [](AsyncWebServerRequest *request) { request->send(200); },
+        handleUpload);
+    server.serveStatic("/images/", SD, constants::IMAGES_PATH);
+    server.serveStatic("/html/", SD, constants::HTML_PATH);
+    DefaultHeaders::Instance().addHeader("Access-Control-Allow-Origin", "*");
+    server.begin();
 }
 
 

@@ -15,6 +15,8 @@ public:
   String SSID = "";
   String wifiPassword = "";
   uint8_t bootIntoSetup = 0;
+  uint8_t autoSyncInterval = 24;  // number of system starts until an automatic sync happens
+  long int sleepSeconds = 3600;
 
   Config(const String& filename);
   void load();

@@ -11,16 +11,32 @@
 
     <form id="config-form">
         <label for="username">Cloud username</label>
-        <input type="text" id="username" class="conf-value" data-changed="0">
+        <input type="text" id="username" class="conf-value" required data-changed="0">
+        <small class="input-help">The username you use to login into the online picture management.</small>
 
         <label for="password">Cloud password</label>
-        <input type="text" id="password" class="conf-value" data-changed="0">
+        <input type="text" id="password" class="conf-value" required data-changed="0">
+        <small class="input-help">The password for the online picture management</small>
 
         <label for="SSID">SSID</label>
-        <input type="text" id="SSID" class="conf-value" data-changed="0">
+        <input type="text" id="SSID" class="conf-value" required data-changed="0">
+        <small class="input-help">The name of you WiFi network.</small>
 
         <label for="wifiPassword">WiFi password</label>
-        <input type="text" id="wifiPassword" class="conf-value" data-changed="0">
+        <input type="text" id="wifiPassword" class="conf-value" required data-changed="0">
+        <small class="input-help">The password for your WiFi network.</small>
+        
+        <div class="form-group">
+            <label for="autoSyncInterval">Auto Sync Interval</label>
+            <input type="number" id="autoSyncInterval" class="conf-value" required min="0" max="255" data-changed="0">
+            <small class="input-help">After how many startups a synch with the server should happen. Set to zero to disable auto sync. (0-255)</small>
+        </div>
+
+        <div class="form-group">
+            <label for="sleepSeconds">Sleep time</label>
+            <input type="number" id="sleepSeconds" class="conf-value" required min="60" max="86400" data-changed="0">
+            <small class="input-help">Seconds until the frame wakes up again. (60-86400)</small>
+        </div>
 
         <button id="submit-button">Submit</button>
     </form>
@@ -49,6 +65,16 @@
         let HOST = '';
         let fetchRequests = {};
         let frameState = 0;
+
+
+        function validateForm() {
+            let ele = document.querySelector('input:invalid');
+            if (ele) {
+                return false;
+            }
+            return true;
+        }
+
 
         function checkUpdateComplete() {
             // check if there are any pending fetch
@@ -136,7 +162,7 @@
             });
         }
 
-
+        
         document.querySelectorAll('.conf-value').forEach((ele) => {
             fetch(HOST + '/get_conf_val?' + new URLSearchParams({
                 conf_name: ele.id,
@@ -153,6 +179,10 @@
 
         document.getElementById('submit-button').addEventListener('click', (e) => {
             e.preventDefault();
+            if (!validateForm()) {
+                alert('One or more config values are invalid. Please check!');
+                return false;
+            }
             document.querySelectorAll('.conf-value').forEach(async (ele) => {
                 if (ele.getAttribute('data-changed') == "1") {
                     const promise = fetch(HOST + '/set_conf_val?' + new URLSearchParams({
