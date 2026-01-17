@@ -40,7 +40,8 @@
 #include "SPI.h"
 #include "qrcode.h"
 #include <ArduinoJson.h>
-#include <ESPAsyncWebSrv.h>
+// #include <ESPAsyncWebSrv.h>
+#include <ESPAsyncWebServer.h>
 #include <HTTPClient.h>
 #include <WiFi.h>
 #include <WiFiClient.h>
@@ -107,6 +108,12 @@ String nextImage("");
 
 bool syncTriggered = false;
 bool firmwareUpgradeTriggered = false;
+
+// BE AWARE:
+// as long as the ESP is connected via USB
+// and the Serial Port is open,
+// the variable is not stored.
+// And a reset clears it also
 RTC_DATA_ATTR unsigned int bootCounter = 0;
 
 
@@ -132,7 +139,7 @@ void enableWifi();
 
 
 /*****************************
- * HTTP handlers
+ * MARK: HTTP handlers
  *****************************/
 
 void serveRoot(AsyncWebServerRequest *request) {
@@ -148,7 +155,8 @@ void disableSetupMode(AsyncWebServerRequest *request) {
 
 
 void getImagesCountHandler(AsyncWebServerRequest *request) {
-    getImagesCount();
+    Serial.println("getImagesCountHandler");
+    request->send(200, "text/plain", String(getImagesCount()));
 }
 
 
@@ -342,7 +350,7 @@ void restart(AsyncWebServerRequest *request) {
     ESP.restart();
 }
 
-
+// MARK: setup and loop
 void setup() {
     WRITE_PERI_REG(RTC_CNTL_BROWN_OUT_REG, 0); // disable brownout detector
     pinMode(PIN_SENSE_V, INPUT);
@@ -383,7 +391,9 @@ void setup() {
     Serial.printf("Boot counter: %d\n", bootCounter);
     if (cfg.autoSyncInterval && bootCounter >= cfg.autoSyncInterval) {
         enableWifi();
-        doSync();
+        if (!(state & STATE_WIFI_ERROR)) {
+            doSync();
+        }
         bootCounter = 0;
     }
 
@@ -398,12 +408,13 @@ void setup() {
     Serial.print("State after init: ");
     Serial.println(state);
 
-    if ((state == STATE_OK)) {
-        showNewImage();
-    }
 
     if ((state & STATE_SETUP)) {
         showSetupScreen();
+    }
+    // when in OK or WIFI_ERROR (we don't care if we have network access just for displaying images) state, show a new image
+    else if ((state == STATE_OK || state == STATE_WIFI_ERROR)) {
+        showNewImage();
     }
 }
 
@@ -415,7 +426,7 @@ void loop(void) {
         nextImage = constants::LOW_BATTERY_IMG;
     }
 
-    //nextImage = "/sys/images/test.bmp";
+    // nextImage = "/sys/images/test.bmp";
 
     if (!nextImage.equals("")) {
         drawBitmapFromSD_Buffered(nextImage.c_str(), 0, 0);
@@ -441,7 +452,7 @@ void loop(void) {
 }
 
 /***************
- * function implementations
+ * MARK: function implementations
  ****************/
 
 // returns the measured voltage x 100
@@ -788,6 +799,10 @@ void enableWifi() {
         handleUpload);
     server.serveStatic("/images/", SD, constants::IMAGES_PATH);
     server.serveStatic("/html/", SD, constants::HTML_PATH);
+    server.onNotFound([](AsyncWebServerRequest *request) {
+        Serial.printf("❌ 404 NOT FOUND: %s\n", request->url().c_str());
+        request->send(404, "text/plain", "Not found");
+    });
     DefaultHeaders::Instance().addHeader("Access-Control-Allow-Origin", "*");
     server.begin();
 }
@@ -996,8 +1011,8 @@ void drawBitmapFromSD_Buffered(const char *filename, int16_t x, int16_t y, bool 
                             uint16_t yrow = y + (flip ? h - row - 1 : row);
                             display.drawPixel(x + col, yrow, color);
                         } // end pixel
-                    }     // end line
-                          // Serial.print("page loaded in "); //Serial.print(millis() - startTime); //Serial.println(" ms");
+                    } // end line
+                      // Serial.print("page loaded in "); //Serial.print(millis() - startTime); //Serial.println(" ms");
                 } while (display.nextPage());
                 // Serial.print("loaded in "); //Serial.print(millis() - startTime); //Serial.println(" ms");
             }
